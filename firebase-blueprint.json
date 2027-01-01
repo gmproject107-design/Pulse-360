@@ -1,0 +1,363 @@
+{
+  "entities": {
+    "UserAccessProfile": {
+      "title": "UserAccessProfile",
+      "description": "Employee ID mapped access level, active status, MFA/TOTP flag, and organisational scope controlled strictly by Admin/Super Admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "employeeCode": {
+          "type": "string",
+          "description": "Employee Code (User ID) mapped internally to <code@users.pulse360.internal>",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "displayLabel": {
+          "type": "string",
+          "description": "Display alias or initials (non-PII)",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "jobRole": {
+          "type": "string",
+          "description": "Job title (separate from access level)",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "accessLevel": {
+          "type": "string",
+          "enum": [
+            "employee_worker",
+            "site_manager",
+            "dept_manager",
+            "project_manager",
+            "regional_manager",
+            "cxo_director",
+            "hse_head",
+            "hr_site_partner",
+            "hr_analyst",
+            "admin",
+            "auditor",
+            "super_admin"
+          ]
+        },
+        "assignedSites": {
+          "type": "array",
+          "description": "Permitted site names (max 20)"
+        },
+        "assignedDepartments": {
+          "type": "array",
+          "description": "Permitted department names (max 25)"
+        },
+        "assignedProjects": {
+          "type": "array",
+          "description": "Permitted project IDs (max 20)"
+        },
+        "assignedRegions": {
+          "type": "array",
+          "description": "Permitted region names (max 5)"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "mustChangePassword": {
+          "type": "boolean"
+        },
+        "totpEnabled": {
+          "type": "boolean"
+        },
+        "tokenVersion": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "employeeCode",
+        "displayLabel",
+        "jobRole",
+        "accessLevel",
+        "assignedSites",
+        "assignedDepartments",
+        "assignedProjects",
+        "assignedRegions",
+        "active",
+        "mustChangePassword",
+        "totpEnabled",
+        "tokenVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRightsDoc": {
+      "title": "AdminRightsDoc",
+      "description": "Limited Admin rights assigned exclusively by Super Admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "manageUsers": { "type": "boolean" },
+        "resetPasswordsAndMfa": { "type": "boolean" },
+        "assignAccessAndScope": { "type": "boolean" },
+        "manageOrgStructure": { "type": "boolean" },
+        "manageSurveySettings": { "type": "boolean" },
+        "raiseMinGroupSize": { "type": "boolean" },
+        "viewAuditLogs": { "type": "boolean" },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "manageUsers",
+        "resetPasswordsAndMfa",
+        "assignAccessAndScope",
+        "manageOrgStructure",
+        "manageSurveySettings",
+        "raiseMinGroupSize",
+        "viewAuditLogs",
+        "grantedBy",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateContact": {
+      "title": "UserPrivateContact",
+      "description": "Split collection for internal mapped account identifier readable only by owner or Admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "internalAuthEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Marker document identifying Admins and Super Admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "grantedBy", "createdAt"]
+    },
+    "DepartmentEntity": {
+      "title": "DepartmentEntity",
+      "description": "Admin-editable EPC department record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "shortName": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "headcount": { "type": "number" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "shortName", "headcount", "active", "updatedAt"]
+    },
+    "SiteEntity": {
+      "title": "SiteEntity",
+      "description": "Admin-editable EPC project or office site record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "region": { "type": "string", "enum": ["West", "North", "East", "South", "North-East"] },
+        "headcount": { "type": "number" },
+        "isPilot": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "region", "headcount", "isPilot", "active", "updatedAt"]
+    },
+    "ProjectEntity": {
+      "title": "ProjectEntity",
+      "description": "Admin-editable construction/EPC project linked to a site.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "siteId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "siteName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "region": { "type": "string", "enum": ["West", "North", "East", "South", "North-East"] },
+        "headcount": { "type": "number" },
+        "isPilot": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "siteId", "siteName", "region", "headcount", "isPilot", "active", "updatedAt"]
+    },
+    "OrgSettings": {
+      "title": "OrgSettings",
+      "description": "Global minimum group size threshold (k>=1, Super Admin only; free-text comments remain restricted to >=5) and session timeout settings.",
+      "type": "object",
+      "properties": {
+        "minGroupSize": { "type": "number" },
+        "sessionTimeoutMinutes": { "type": "number" },
+        "sharedDeviceTimeoutSeconds": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["minGroupSize", "sessionTimeoutMinutes", "sharedDeviceTimeoutSeconds", "updatedBy", "updatedAt"]
+    },
+    "SurveySettingsDoc": {
+      "title": "SurveySettingsDoc",
+      "description": "Admin-managed survey questions, cycles, languages, and reminder schedules.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "enabledLanguages": { "type": "array" },
+        "reminderEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "enabledLanguages", "reminderEnabled", "updatedBy", "updatedAt"]
+    },
+    "ParticipationReceipt": {
+      "title": "ParticipationReceipt",
+      "description": "Isolated submission marker confirming whether a user submitted in a cadence period without linking to any survey response.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cadence": { "type": "string", "enum": ["weekly", "monthly"] },
+        "periodKey": { "type": "string", "minLength": 6, "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "cadence", "periodKey", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable governance, authentication, password/TOTP reset, permission change, and export audit trail.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorAccessLevel": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "resourceType": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "scopeSummary": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "allowed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorAccessLevel", "action", "resourceType", "scopeSummary", "allowed", "createdAt"]
+    },
+    "HRActionEntity": {
+      "title": "HRActionEntity",
+      "description": "Scoped HR/Site/Project action tracker record linked to aggregate evidence.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 220 },
+        "priority": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "owner": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "dueDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "Completed", "Deferred"] },
+        "site": { "type": "string", "maxLength": 100 },
+        "department": { "type": "string", "maxLength": 160 },
+        "region": { "type": "string", "maxLength": 32 },
+        "projectId": { "type": "string", "maxLength": 64 },
+        "linkedEvidence": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "priority", "owner", "dueDate", "status", "site", "department", "region", "projectId", "linkedEvidence", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/super_admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Marker documents granting Super Admin authority."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Marker documents granting Admin authority."
+    },
+    "/admin_rights/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRightsDoc" },
+      "description": "Granular Limited Admin permissions assigned exclusively by Super Admin."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccessProfile" },
+      "description": "Employee ID mapped user access level and organisational scope (PII-free)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateContact" },
+      "description": "Split collection storing internal mapped auth identifier strictly for owner or Admin."
+    },
+    "/departments/{deptId}": {
+      "schema": { "$ref": "#/entities/DepartmentEntity" },
+      "description": "Admin-managed EPC departments."
+    },
+    "/sites/{siteId}": {
+      "schema": { "$ref": "#/entities/SiteEntity" },
+      "description": "Admin-managed project & office sites across 5 Indian regions."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectEntity" },
+      "description": "Admin-managed EPC projects linked to sites."
+    },
+    "/org_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/OrgSettings" },
+      "description": "Global minimum group size (>=1, Super Admin only; comments >=5) and timeout configuration."
+    },
+    "/survey_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SurveySettingsDoc" },
+      "description": "Survey questions, active cycles, languages, and reminder schedule."
+    },
+    "/participation_receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/ParticipationReceipt" },
+      "description": "Unlinked submission marker tracking 'already submitted' without any link to survey responses."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only governance and access audit trail readable by Auditors, Super Admins, and authorized Admins."
+    },
+    "/hr_actions/{actionId}": {
+      "schema": { "$ref": "#/entities/HRActionEntity" },
+      "description": "Scoped HR & site action items."
+    }
+  }
+}

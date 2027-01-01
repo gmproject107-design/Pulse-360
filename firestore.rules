@@ -1,0 +1,570 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Connection Startup Validation Doc (no PII, read-only ping)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // 3. Global Hardened Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        (
+          request.auth.token.email is string &&
+          request.auth.token.email.matches('^.+@users\\.pulse360\\.internal$')
+        )
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'gmproject107@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userAccessLevel() {
+      return hasUserDoc()
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accessLevel
+        : 'employee_worker';
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/super_admins/$(request.auth.uid)))
+        || (isSignedIn() && userAccessLevel() == 'super_admin');
+    }
+
+    function isAdmin() {
+      return isSuperAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isAuditor() {
+      return isSignedIn() && userAccessLevel() == 'auditor';
+    }
+
+    function isHrAnalyst() {
+      return isSignedIn() && userAccessLevel() == 'hr_analyst';
+    }
+
+    function isActionAuthorizedRole() {
+      return isSignedIn() && userAccessLevel() in [
+        'site_manager',
+        'dept_manager',
+        'project_manager',
+        'regional_manager',
+        'cxo_director',
+        'hse_head',
+        'hr_site_partner',
+        'hr_analyst',
+        'super_admin'
+      ];
+    }
+
+    function isValidStringArray(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 160));
+    }
+
+    function isValidRegion(region) {
+      return region is string && region in ['West', 'North', 'East', 'South', 'North-East'];
+    }
+
+    function isValidAccessLevel(level) {
+      return level is string && level in [
+        'employee_worker',
+        'site_manager',
+        'dept_manager',
+        'project_manager',
+        'regional_manager',
+        'cxo_director',
+        'hse_head',
+        'hr_site_partner',
+        'hr_analyst',
+        'admin',
+        'auditor',
+        'super_admin'
+      ];
+    }
+
+    // 4. Entity Validation Blueprints
+    function isValidAdminMarker(data, targetUid) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == targetUid
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminRights(data, targetUid) {
+      return data.keys().hasAll([
+          'uid', 'manageUsers', 'resetPasswordsAndMfa', 'assignAccessAndScope',
+          'manageOrgStructure', 'manageSurveySettings', 'raiseMinGroupSize',
+          'viewAuditLogs', 'grantedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'manageUsers', 'resetPasswordsAndMfa', 'assignAccessAndScope',
+          'manageOrgStructure', 'manageSurveySettings', 'raiseMinGroupSize',
+          'viewAuditLogs', 'grantedBy', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == targetUid
+        && data.manageUsers is bool
+        && data.resetPasswordsAndMfa is bool
+        && data.assignAccessAndScope is bool
+        && data.manageOrgStructure is bool
+        && data.manageSurveySettings is bool
+        && data.raiseMinGroupSize is bool
+        && data.viewAuditLogs is bool
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserAccessProfile(data, targetUid) {
+      return data.keys().hasAll([
+          'uid', 'employeeCode', 'displayLabel', 'jobRole', 'accessLevel',
+          'assignedSites', 'assignedDepartments', 'assignedProjects', 'assignedRegions',
+          'active', 'mustChangePassword', 'totpEnabled', 'tokenVersion',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'employeeCode', 'displayLabel', 'department', 'site', 'jobRole', 'accessLevel',
+          'assignedSites', 'assignedDepartments', 'assignedProjects', 'assignedRegions',
+          'active', 'mustChangePassword', 'totpEnabled', 'tokenVersion',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == targetUid
+        && data.employeeCode is string && data.employeeCode.size() >= 2 && data.employeeCode.size() <= 32
+        && data.displayLabel is string && data.displayLabel.size() >= 1 && data.displayLabel.size() <= 80
+        && (!('department' in data) || (data.department is string && data.department.size() >= 2 && data.department.size() <= 160))
+        && (!('site' in data) || (data.site is string && data.site.size() >= 2 && data.site.size() <= 100))
+        && data.jobRole is string && data.jobRole.size() >= 2 && data.jobRole.size() <= 64
+        && isValidAccessLevel(data.accessLevel)
+        && isValidStringArray(data.assignedSites, 20)
+        && isValidStringArray(data.assignedDepartments, 25)
+        && isValidStringArray(data.assignedProjects, 20)
+        && isValidStringArray(data.assignedRegions, 5)
+        && data.active is bool
+        && data.mustChangePassword is bool
+        && data.totpEnabled is bool
+        && data.tokenVersion is number && data.tokenVersion >= 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateContact(data, targetUid) {
+      return data.keys().hasAll(['uid', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'internalAuthEmail', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == targetUid
+        && (!('internalAuthEmail' in data) || (data.internalAuthEmail is string && data.internalAuthEmail.size() <= 160))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDepartment(data, deptId) {
+      return data.keys().hasAll(['id', 'name', 'shortName', 'headcount', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'shortName', 'groupId', 'groupName', 'headcount', 'active', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == deptId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 160
+        && data.shortName is string && data.shortName.size() >= 2 && data.shortName.size() <= 48
+        && (!('groupId' in data) || (data.groupId is string && data.groupId.size() >= 2 && data.groupId.size() <= 64))
+        && (!('groupName' in data) || (data.groupName is string && data.groupName.size() >= 2 && data.groupName.size() <= 100))
+        && data.headcount is number && data.headcount >= 0 && data.headcount <= 100000
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSite(data, siteId) {
+      return data.keys().hasAll(['id', 'name', 'region', 'headcount', 'isPilot', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'region', 'headcount', 'isPilot', 'active', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == siteId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && isValidRegion(data.region)
+        && data.headcount is number && data.headcount >= 0 && data.headcount <= 100000
+        && data.isPilot is bool
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, projectId) {
+      return data.keys().hasAll([
+          'id', 'code', 'name', 'siteId', 'siteName', 'region', 'headcount', 'isPilot', 'active', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'code', 'name', 'siteId', 'siteName', 'region', 'headcount', 'isPilot', 'active', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == projectId
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 32
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && isValidId(data.siteId)
+        && data.siteName is string && data.siteName.size() >= 2 && data.siteName.size() <= 100
+        && isValidRegion(data.region)
+        && data.headcount is number && data.headcount >= 0 && data.headcount <= 100000
+        && data.isPilot is bool
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrgSettings(data) {
+      return data.keys().hasAll([
+          'minGroupSize', 'sessionTimeoutMinutes', 'sharedDeviceTimeoutSeconds', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'minGroupSize', 'sessionTimeoutMinutes', 'sharedDeviceTimeoutSeconds', 'updatedBy', 'updatedAt'
+        ])
+        && data.minGroupSize is number && data.minGroupSize >= 1 && data.minGroupSize <= 100
+        && data.sessionTimeoutMinutes is number && data.sessionTimeoutMinutes >= 5 && data.sessionTimeoutMinutes <= 120
+        && data.sharedDeviceTimeoutSeconds is number && data.sharedDeviceTimeoutSeconds >= 30 && data.sharedDeviceTimeoutSeconds <= 600
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSurveySettings(data, settingId) {
+      return data.keys().hasAll([
+          'id', 'enabledLanguages', 'reminderEnabled', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'enabledLanguages', 'reminderEnabled', 'updatedBy', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == settingId
+        && isValidStringArray(data.enabledLanguages, 15)
+        && data.reminderEnabled is bool
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParticipationReceipt(data) {
+      return data.keys().hasAll(['uid', 'cadence', 'periodKey', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'cadence', 'periodKey', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.cadence is string && data.cadence in ['weekly', 'monthly']
+        && data.periodKey is string && data.periodKey.size() >= 6 && data.periodKey.size() <= 16
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'actorUid', 'actorAccessLevel', 'action', 'resourceType', 'scopeSummary', 'allowed', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'actorUid', 'actorAccessLevel', 'action', 'resourceType', 'scopeSummary', 'allowed', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == logId
+        && isValidId(data.actorUid)
+        && data.actorUid == request.auth.uid
+        && data.actorAccessLevel is string && data.actorAccessLevel.size() >= 2 && data.actorAccessLevel.size() <= 40
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 120
+        && data.resourceType is string && data.resourceType.size() >= 2 && data.resourceType.size() <= 64
+        && data.scopeSummary is string && data.scopeSummary.size() >= 1 && data.scopeSummary.size() <= 180
+        && data.allowed is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidHRAction(data, actionId) {
+      return data.keys().hasAll([
+          'id', 'title', 'priority', 'owner', 'dueDate', 'status',
+          'site', 'department', 'region', 'projectId', 'linkedEvidence',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'priority', 'owner', 'dueDate', 'status',
+          'site', 'department', 'region', 'projectId', 'linkedEvidence',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == actionId
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 220
+        && data.priority is string && data.priority in ['High', 'Medium', 'Low']
+        && data.owner is string && data.owner.size() >= 2 && data.owner.size() <= 120
+        && data.dueDate is string && data.dueDate.size() >= 8 && data.dueDate.size() <= 20
+        && data.status is string && data.status in ['Open', 'In Progress', 'Completed', 'Deferred']
+        && data.site is string && data.site.size() >= 2 && data.site.size() <= 100
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 160
+        && data.region is string && (data.region == 'All Regions' || isValidRegion(data.region))
+        && data.projectId is string && data.projectId.size() >= 2 && data.projectId.size() <= 64
+        && data.linkedEvidence is string && data.linkedEvidence.size() >= 3 && data.linkedEvidence.size() <= 300
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 5. Collection Match Blocks
+    match /super_admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+      allow list: if isSuperAdmin() && existing().uid is string;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidAdminMarker(incoming(), userId)
+        && incoming().createdAt == request.time
+        && (isSuperAdmin() || (isOwner(userId) && isBootstrappedAdmin()));
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() && existing().uid is string;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidAdminMarker(incoming(), userId)
+        && incoming().createdAt == request.time
+        && isSuperAdmin();
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    match /admin_rights/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+      allow list: if isSuperAdmin() && existing().uid is string;
+      allow create, update: if isVerifiedUser()
+        && isValidId(userId)
+        && isSuperAdmin()
+        && isValidAdminRights(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() && existing().uid is string;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserAccessProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() || (
+            isAdmin() && incoming().accessLevel != 'super_admin' && incoming().accessLevel != 'admin'
+          ) || (
+            isOwner(userId)
+            && incoming().accessLevel == 'employee_worker'
+            && incoming().assignedSites.size() == 0
+            && incoming().assignedDepartments.size() == 0
+            && incoming().assignedProjects.size() == 0
+            && incoming().assignedRegions.size() == 0
+          )
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserAccessProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().employeeCode == existing().employeeCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin() || (
+            isAdmin()
+            && existing().accessLevel != 'super_admin'
+            && incoming().accessLevel != 'super_admin'
+            && existing().accessLevel != 'admin'
+            && incoming().accessLevel != 'admin'
+          ) || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayLabel', 'jobRole', 'updatedAt'])
+            && incoming().accessLevel == existing().accessLevel
+          )
+        );
+      allow delete: if isSuperAdmin() && isValidId(userId);
+
+      // Split Collection for private auth identifier
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin()) && existing().uid == userId;
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'contact'
+          && isValidUserPrivateContact(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && (isOwner(userId) || isAdmin());
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'contact'
+          && isValidUserPrivateContact(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['internalAuthEmail', 'updatedAt'])
+          && (isOwner(userId) || isAdmin());
+        allow delete: if isSuperAdmin() && isValidId(userId) && isValidId(docId);
+      }
+    }
+
+    match /departments/{deptId} {
+      allow get: if isSignedIn() && isValidId(deptId);
+      allow list: if isSignedIn() && existing().active is bool;
+      allow create: if isAdmin()
+        && isValidId(deptId)
+        && isValidDepartment(incoming(), deptId)
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(deptId)
+        && isValidDepartment(incoming(), deptId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shortName', 'headcount', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(deptId);
+    }
+
+    match /sites/{siteId} {
+      allow get: if isSignedIn() && isValidId(siteId);
+      allow list: if isSignedIn() && existing().active is bool;
+      allow create: if isAdmin()
+        && isValidId(siteId)
+        && isValidSite(incoming(), siteId)
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(siteId)
+        && isValidSite(incoming(), siteId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'region', 'headcount', 'isPilot', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(siteId);
+    }
+
+    match /projects/{projectId} {
+      allow get: if isSignedIn() && isValidId(projectId);
+      allow list: if isSignedIn() && existing().active is bool;
+      allow create: if isAdmin()
+        && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/sites/$(incoming().siteId));
+      allow update: if isAdmin()
+        && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/sites/$(incoming().siteId))
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'code', 'name', 'siteId', 'siteName', 'region', 'headcount', 'isPilot', 'active', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(projectId);
+    }
+
+    match /org_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isSignedIn() && existing().minGroupSize is number;
+      allow create: if isSuperAdmin()
+        && isValidId(settingId)
+        && isValidOrgSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && isValidOrgSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'minGroupSize', 'sessionTimeoutMinutes', 'sharedDeviceTimeoutSeconds', 'updatedBy', 'updatedAt'
+        ])
+        && (
+          isSuperAdmin()
+          || (isAdmin() && !incoming().diff(existing()).affectedKeys().hasAny(['minGroupSize']))
+        );
+      allow delete: if false;
+    }
+
+    match /survey_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isSignedIn() && existing().reminderEnabled is bool;
+      allow create, update: if isAdmin()
+        && isValidId(settingId)
+        && isValidSurveySettings(incoming(), settingId)
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Submitted survey responses are strictly server-only & immutable (never readable or editable by any role, including Super Admin)
+    match /survey_responses/{responseId} {
+      allow read, write: if false;
+    }
+
+    // Isolated submission tracking: ZERO link to response documents
+    match /participation_receipts/{receiptId} {
+      allow get: if isSignedIn() && isValidId(receiptId) && existing().uid == request.auth.uid;
+      allow list: if isSignedIn() && existing().uid == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(receiptId)
+        && isValidParticipationReceipt(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Immutable governance audit logs (Auditor, Super Admin, & Admin read only)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && (isAuditor() || isAdmin());
+      allow list: if (isAuditor() || isAdmin()) && existing().actorUid is string;
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidAuditLog(incoming(), logId)
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // HR & Site Actions (NO Employee, NO Standard Admin, NO Auditor access; Super Admin allowed)
+    match /hr_actions/{actionId} {
+      allow get: if isValidId(actionId) && isActionAuthorizedRole();
+      allow list: if isActionAuthorizedRole() && existing().status is string;
+      allow create: if isVerifiedUser()
+        && isValidId(actionId)
+        && isValidHRAction(incoming(), actionId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isActionAuthorizedRole();
+      allow update: if isVerifiedUser()
+        && isValidId(actionId)
+        && isValidHRAction(incoming(), actionId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isActionAuthorizedRole()
+        && (existing().status != 'Completed' || isHrAnalyst() || isSuperAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'priority', 'owner', 'dueDate', 'status', 'linkedEvidence', 'updatedAt'
+        ]);
+      allow delete: if (isHrAnalyst() || isSuperAdmin()) && isValidId(actionId);
+    }
+  }
+}

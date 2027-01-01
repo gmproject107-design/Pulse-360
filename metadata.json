@@ -1,0 +1,8 @@
+{
+  "name": "Pulse360: Real-Time Employee Sentiment Analytics",
+  "description": "Privacy-preserving continuous employee listening and sentiment analytics platform with k-anonymity, complementary suppression, Welch t-test shift alerts, and role-enforced governance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
